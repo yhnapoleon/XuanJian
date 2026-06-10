@@ -50,6 +50,19 @@ pnpm-debug.log*
 /build/
 *.spec
 
+# Tests kept local only
+/test_*.py
+/scripts/test/
+**/__tests__/
+*.test.ts
+*.test.tsx
+*.test.js
+*.test.jsx
+*.spec.ts
+*.spec.tsx
+*.spec.js
+*.spec.jsx
+
 # Electron / packaging artifacts
 frontend/release/
 frontend/out/
