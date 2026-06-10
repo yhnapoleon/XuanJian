@@ -84,3 +84,4 @@ desktop.ini
 # Codex / local workspace scratch
 .codex/
 .agents/
+/memory/
