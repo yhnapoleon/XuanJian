@@ -155,11 +155,11 @@ def add_related_person(user_id: str, data: dict) -> dict:
         db.close()
 
 
-def update_related_person(person_id: int, data: dict) -> dict | None:
+def update_related_person(person_id: int, data: dict, user_id: str = "default") -> dict | None:
     """更新关联人员"""
     db = get_session()
     try:
-        person = db.query(RelatedPerson).filter_by(id=person_id).first()
+        person = db.query(RelatedPerson).filter_by(id=person_id, user_id=user_id).first()
         if not person:
             return None
         if "name" in data:
@@ -177,11 +177,11 @@ def update_related_person(person_id: int, data: dict) -> dict | None:
         db.close()
 
 
-def delete_related_person(person_id: int) -> bool:
+def delete_related_person(person_id: int, user_id: str = "default") -> bool:
     """删除关联人员"""
     db = get_session()
     try:
-        person = db.query(RelatedPerson).filter_by(id=person_id).first()
+        person = db.query(RelatedPerson).filter_by(id=person_id, user_id=user_id).first()
         if person:
             db.delete(person)
             db.commit()

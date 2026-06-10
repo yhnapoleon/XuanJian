@@ -5,7 +5,7 @@ import urllib.request
 import urllib.parse
 import re
 from datetime import date, datetime, timedelta
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Header, Query
 from pydantic import BaseModel
 
 from divination.meihua import (
@@ -19,11 +19,13 @@ from divination.bazi import calc_bazi
 from divination.ziwei import calc_ziwei
 from db.session import get_session as get_db_session
 from db.models import Session
+from api.auth import resolve_user_id
 
 router = APIRouter()
 
 
 class CastRequest(BaseModel):
+    user_id: str = "default"
     method: str = "meihua"       # meihua | liuyao | lingqian | bazi | ziwei
     sub_method: str = "number"   # number | time | random | external
     params: dict | None = None   # {"num1": 3, "num2": 8, "num3": 6}
@@ -204,9 +206,10 @@ def _infer_window_from_text(text: str, today: date) -> tuple[date, date | None, 
 
 
 @router.post("/cast", response_model=CastResponse)
-async def cast(req: CastRequest):
+async def cast(req: CastRequest, authorization: str | None = Header(default=None)):
     """起卦"""
     params = req.params or {}
+    user_id = resolve_user_id(authorization, req.user_id)
 
     if req.method == "liuyao":
         coin_vals = params.get("coin_values", [])
@@ -303,6 +306,7 @@ async def cast(req: CastRequest):
         # bazi/ziwei 去重：同一 method+target_date 只保留最新一条
         if db_method in ('bazi', 'ziwei') and target_date:
             existing = db.query(Session).filter(
+                Session.user_id == user_id,
                 Session.method == db_method,
                 Session.target_date == target_date,
             ).all()
@@ -312,6 +316,7 @@ async def cast(req: CastRequest):
 
         db.add(Session(
             id=session_id,
+            user_id=user_id,
             method=db_method,
             question=str(params.get("question", "")) or None,
             hexagram_json=json.dumps(hex_data, ensure_ascii=False),

@@ -12,6 +12,83 @@ function getApiBase(): string {
 
 export const API_BASE = getApiBase();
 
+export interface AuthUser {
+  id: string;
+  username: string;
+  api_configured: boolean;
+  api_base_url?: string;
+  api_model?: string;
+}
+
+export function getAuthState(): { token: string | null; user: AuthUser | null } {
+  try {
+    const raw = localStorage.getItem('xuanjian-auth');
+    if (!raw) return { token: null, user: null };
+    const parsed = JSON.parse(raw);
+    return { token: parsed.token || null, user: parsed.user || null };
+  } catch {
+    return { token: null, user: null };
+  }
+}
+
+export function setAuthState(token: string | null, user: AuthUser | null) {
+  if (!token || !user) localStorage.removeItem('xuanjian-auth');
+  else localStorage.setItem('xuanjian-auth', JSON.stringify({ token, user }));
+}
+
+export function getCurrentUserId(): string {
+  return getAuthState().user?.id || 'default';
+}
+
+export function authHeaders(): Record<string, string> {
+  const token = getAuthState().token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+function withUserParam(path: string): string {
+  const userId = getCurrentUserId();
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}user_id=${encodeURIComponent(userId)}`;
+}
+
+export async function login(username: string, password: string) {
+  const resp = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  return resp.json();
+}
+
+export async function register(username: string, password: string) {
+  const resp = await fetch(`${API_BASE}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  return resp.json();
+}
+
+export async function getMe(): Promise<AuthUser | null> {
+  const resp = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
+  const data = await resp.json();
+  return data.ok ? data.user : null;
+}
+
+export async function logout() {
+  await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: authHeaders() }).catch(() => {});
+  setAuthState(null, null);
+}
+
+export async function saveApiConfig(payload: { base_url?: string; api_key?: string; model?: string }) {
+  const resp = await fetch(`${API_BASE}${withUserParam('/auth/api-config')}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(payload),
+  });
+  return resp.json();
+}
+
 // ════════════════════════════════════════
 // 占卜 (Divination)
 // ════════════════════════════════════════
@@ -41,8 +118,8 @@ export interface CastResult {
 export async function castDivination(payload: CastParams): Promise<CastResult> {
   const resp = await fetch(`${API_BASE}/divination/cast`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ user_id: getCurrentUserId(), ...payload }),
   });
   if (!resp.ok) {
     const errText = await resp.text().catch(() => '');
@@ -101,7 +178,7 @@ export interface ChatConversationDetail {
 
 export async function getProfile(): Promise<ChatProfile | null> {
   try {
-    const resp = await fetch(`${API_BASE}/chat/profile`);
+    const resp = await fetch(`${API_BASE}${withUserParam('/chat/profile')}`, { headers: authHeaders() });
     const data = await resp.json();
     if (data.ok && data.profile && Object.keys(data.profile).length > 0) {
       return data.profile;
@@ -110,45 +187,45 @@ export async function getProfile(): Promise<ChatProfile | null> {
   } catch { return null; }
 }
 
-export async function getIntro(userId = 'default'): Promise<{ ok: boolean; message: string; show_profile_form: boolean; has_profile: boolean }> {
-  const resp = await fetch(`${API_BASE}/chat/intro?user_id=${userId}`);
+export async function getIntro(userId = getCurrentUserId()): Promise<{ ok: boolean; message: string; show_profile_form: boolean; has_profile: boolean }> {
+  const resp = await fetch(`${API_BASE}/chat/intro?user_id=${encodeURIComponent(userId)}`, { headers: authHeaders() });
   return resp.json();
 }
 
-export async function saveProfile(updates: Record<string, any>, userId = 'default') {
+export async function saveProfile(updates: Record<string, any>, userId = getCurrentUserId()) {
   const resp = await fetch(`${API_BASE}/chat/profile`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ user_id: userId, updates }),
   });
   return resp.json();
 }
 
-export async function deleteProfile(userId = 'default') {
-  const resp = await fetch(`${API_BASE}/chat/profile?user_id=${userId}`, { method: 'DELETE' });
+export async function deleteProfile(userId = getCurrentUserId()) {
+  const resp = await fetch(`${API_BASE}/chat/profile?user_id=${encodeURIComponent(userId)}`, { method: 'DELETE', headers: authHeaders() });
   return resp.json();
 }
 
 export async function listChatConversations(limit = 30): Promise<ChatConversationSummary[]> {
-  const resp = await fetch(`${API_BASE}/chat/conversations?limit=${limit}`);
+  const resp = await fetch(`${API_BASE}${withUserParam(`/chat/conversations?limit=${limit}`)}`, { headers: authHeaders() });
   const data = await resp.json();
   return data.ok ? data.conversations || [] : [];
 }
 
 export async function getLatestChatConversation(): Promise<ChatConversationDetail | null> {
-  const resp = await fetch(`${API_BASE}/chat/conversations/latest`);
+  const resp = await fetch(`${API_BASE}${withUserParam('/chat/conversations/latest')}`, { headers: authHeaders() });
   const data = await resp.json();
   return data.ok ? data.conversation || null : null;
 }
 
 export async function getChatConversation(sessionId: string): Promise<ChatConversationDetail | null> {
-  const resp = await fetch(`${API_BASE}/chat/conversations/${sessionId}`);
+  const resp = await fetch(`${API_BASE}${withUserParam(`/chat/conversations/${sessionId}`)}`, { headers: authHeaders() });
   const data = await resp.json();
   return data.ok ? data.conversation || null : null;
 }
 
 export async function deleteChatConversation(sessionId: string): Promise<{ ok: boolean }> {
-  const resp = await fetch(`${API_BASE}/chat/conversations/${sessionId}`, { method: 'DELETE' });
+  const resp = await fetch(`${API_BASE}${withUserParam(`/chat/conversations/${sessionId}`)}`, { method: 'DELETE', headers: authHeaders() });
   return resp.json();
 }
 
@@ -156,30 +233,30 @@ export async function deleteChatConversation(sessionId: string): Promise<{ ok: b
 // 关联人员
 // ════════════════════════════════════════
 
-export async function getRelatedPersons(userId = 'default') {
-  const resp = await fetch(`${API_BASE}/chat/profile/related?user_id=${userId}`);
+export async function getRelatedPersons(userId = getCurrentUserId()) {
+  const resp = await fetch(`${API_BASE}/chat/profile/related?user_id=${encodeURIComponent(userId)}`, { headers: authHeaders() });
   const data = await resp.json();
   return data.ok ? data.persons : [];
 }
 
 export async function addRelatedPerson(payload: { name: string; relationship: string; birth?: any; notes?: string }) {
   const resp = await fetch(`${API_BASE}/chat/profile/related`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ user_id: getCurrentUserId(), ...payload }),
   });
   return resp.json();
 }
 
 export async function updateRelatedPerson(personId: number, payload: Partial<{ name: string; relationship: string; birth: any; notes: string }>) {
-  const resp = await fetch(`${API_BASE}/chat/profile/related/${personId}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+  const resp = await fetch(`${API_BASE}${withUserParam(`/chat/profile/related/${personId}`)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(payload),
   });
   return resp.json();
 }
 
 export async function deleteRelatedPerson(personId: number) {
-  const resp = await fetch(`${API_BASE}/chat/profile/related/${personId}`, { method: 'DELETE' });
+  const resp = await fetch(`${API_BASE}${withUserParam(`/chat/profile/related/${personId}`)}`, { method: 'DELETE', headers: authHeaders() });
   return resp.json();
 }
 
@@ -193,8 +270,8 @@ export async function streamChat(
 ): Promise<{ cast_trigger?: string; action?: any; quality_check?: any; session_id?: string }> {
   const resp = await fetch(`${API_BASE}/chat/stream`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ user_id: getCurrentUserId(), ...payload }),
   });
   if (!resp.ok) throw new Error('AI 响应失败');
 
@@ -240,12 +317,13 @@ export async function streamChat(
 export async function getHistorySessions(limit = 50, method?: string) {
   const params = new URLSearchParams({ limit: String(limit) });
   if (method) params.set('method', method);
-  const resp = await fetch(`${API_BASE}/history/sessions?${params}`);
+  params.set('user_id', getCurrentUserId());
+  const resp = await fetch(`${API_BASE}/history/sessions?${params}`, { headers: authHeaders() });
   return resp.json();
 }
 
 export async function getCalendar(year: number, month: number) {
-  const resp = await fetch(`${API_BASE}/history/calendar?year=${year}&month=${month}`);
+  const resp = await fetch(`${API_BASE}/history/calendar?year=${year}&month=${month}&user_id=${encodeURIComponent(getCurrentUserId())}`, { headers: authHeaders() });
   return resp.json();
 }
 

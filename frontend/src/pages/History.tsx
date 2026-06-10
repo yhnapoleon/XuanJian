@@ -60,7 +60,7 @@ function pickDongLabels(hex: any): string[] {
   return [];
 }
 
-import { API_BASE } from '../services/api';
+import { API_BASE, authHeaders, getCurrentUserId } from '../services/api';
 
 type Tab = 'calendar' | 'archive';
 
@@ -75,10 +75,11 @@ export default function History() {
     setLoading(true);
     setError('');
     try {
-      const r = await fetch(`${API_BASE}/history/sessions?method=bazi`);
+      const userId = encodeURIComponent(getCurrentUserId());
+      const r = await fetch(`${API_BASE}/history/sessions?method=bazi&user_id=${userId}`, { headers: authHeaders() });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const baziData = await r.json();
-      const r2 = await fetch(`${API_BASE}/history/sessions?method=ziwei`);
+      const r2 = await fetch(`${API_BASE}/history/sessions?method=ziwei&user_id=${userId}`, { headers: authHeaders() });
       const ziweiData = r2.ok ? await r2.json() : [];
       // 合并，按时间倒序
       const all = [...safeArray(baziData), ...safeArray(ziweiData)]

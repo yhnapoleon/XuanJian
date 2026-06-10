@@ -3,15 +3,15 @@ import json
 from typing import AsyncIterator
 
 import httpx
-from core.config import get_config
+from core.config import ApiConfig, get_config
 
 
 class LLMClient:
-    def __init__(self):
-        config = get_config()
-        self.base_url = config.api.base_url.rstrip("/")
-        self.api_key = config.api.api_key
-        self.model = config.api.model
+    def __init__(self, config: ApiConfig | None = None):
+        config = config or get_config().api
+        self.base_url = config.base_url.rstrip("/")
+        self.api_key = config.api_key
+        self.model = config.model
         self._client: httpx.AsyncClient | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
@@ -91,7 +91,9 @@ class LLMClient:
 _llm_client: LLMClient | None = None
 
 
-def get_llm() -> LLMClient:
+def get_llm(config: ApiConfig | None = None) -> LLMClient:
+    if config is not None:
+        return LLMClient(config)
     global _llm_client
     if _llm_client is None:
         _llm_client = LLMClient()

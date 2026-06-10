@@ -208,6 +208,7 @@ def _load_context(state: ChatGraphState) -> dict[str, Any]:
             db.query(DivSession)
             .filter(DivSession.method.in_(list(VALID_CAST_METHODS)))
             .filter(DivSession.hexagram_json.isnot(None))
+            .filter(DivSession.user_id == user_id)
             .order_by(DivSession.created_at.desc())
             .limit(100)
             .all()
@@ -256,11 +257,15 @@ def _persist_user_message(state: ChatGraphState) -> dict[str, Any]:
     db = get_db_session()
     try:
         storage_content = _storage_content_for_user_message(state)
-        existing = db.query(DivSession).filter(DivSession.id == state["session_id"]).first()
+        existing = db.query(DivSession).filter(
+            DivSession.id == state["session_id"],
+            DivSession.user_id == (state.get("user_id") or "default"),
+        ).first()
         if existing is None:
             title = storage_content.strip()
             db.add(DivSession(
                 id=state["session_id"],
+                user_id=state.get("user_id") or "default",
                 method="chat",
                 question=title[:80] if title else "新对话",
             ))

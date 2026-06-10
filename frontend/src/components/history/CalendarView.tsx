@@ -40,7 +40,7 @@ const METHOD_LABELS: Record<string, string> = {
   ziwei: '紫微斗数',
 };
 
-import { API_BASE } from '../../services/api';
+import { API_BASE, authHeaders, getCurrentUserId } from '../../services/api';
 
 function pickDisplayName(hex: any, method: string): string {
   if (!hex) return '占卜记录';
@@ -62,7 +62,7 @@ export default function CalendarView() {
 
   const fetchCalendar = useCallback(async () => {
     try {
-            const r = await fetch(`${API_BASE}/history/calendar?year=${year}&month=${month}`);
+            const r = await fetch(`${API_BASE}/history/calendar?year=${year}&month=${month}&user_id=${encodeURIComponent(getCurrentUserId())}`, { headers: authHeaders() });
       const data = await r.json();
       setHeader(data.header || null);
       setWeeks(data.weeks || []);
@@ -77,7 +77,7 @@ export default function CalendarView() {
     setSelectedDate(dateStr);
     setLoadingRecords(true);
     try {
-            const r = await fetch(`${API_BASE}/history/by-date/${dateStr}`);
+            const r = await fetch(`${API_BASE}/history/by-date/${dateStr}?user_id=${encodeURIComponent(getCurrentUserId())}`, { headers: authHeaders() });
       const records = await r.json();
       setDateRecords(Array.isArray(records) ? records : []);
     } catch (e) {

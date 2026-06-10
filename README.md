@@ -28,7 +28,9 @@ _iztro_ref/       紫微斗数参考实现资料
 
 ## 配置密钥
 
-后端默认读取 `backend/config.toml`。这个文件包含 API key，已经被 `.gitignore` 忽略，不应提交到仓库。
+应用支持本地多用户账户。推荐启动后先创建账户，并在界面右上角 `API` 中为当前账户配置自己的 API Key；每个账户的 API 配置、档案和占卜记录都会分开保存在本机 SQLite 数据库中。
+
+后端仍支持 `backend/config.toml` 作为默认兜底配置。这个文件包含 API key，已经被 `.gitignore` 忽略，不应提交到仓库。
 
 在本地创建 `backend/config.toml`：
 
@@ -116,6 +118,8 @@ npm run electron:build
 - `node_modules/`
 - `dist/`
 - `backend/build/`
+
+账户、登录态、每个用户的 API 配置、档案和占卜记录都保存在本地数据库里。
 
 ## 注意
 

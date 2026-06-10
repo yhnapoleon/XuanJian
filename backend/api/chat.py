@@ -3,7 +3,7 @@
 """
 import json
 import sqlalchemy as sa
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Header, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -12,6 +12,7 @@ from core.llm_client import get_llm
 from db.profile_manager import get_profile, save_profile, delete_profile, get_related_persons
 from db.session import get_session as get_db_session
 from db.models import ChatMessage, Session as DivSession
+from api.auth import get_user_api_config, resolve_user_id
 
 router = APIRouter()
 
@@ -52,13 +53,19 @@ def _message_payload(m: ChatMessage) -> dict:
 
 
 @router.get("/conversations")
-async def list_conversations(limit: int = Query(default=30, ge=1, le=100)):
+async def list_conversations(
+    limit: int = Query(default=30, ge=1, le=100),
+    user_id: str = Query(default="default"),
+    authorization: str | None = Header(default=None),
+):
     """列出有聊天消息的对话会话，最近活跃在前。"""
+    resolved_user_id = resolve_user_id(authorization, user_id)
     db = get_db_session()
     try:
         rows = (
             db.query(DivSession)
             .join(ChatMessage, ChatMessage.session_id == DivSession.id)
+            .filter(DivSession.user_id == resolved_user_id)
             .group_by(DivSession.id)
             .order_by(sa.func.max(ChatMessage.created_at).desc())
             .limit(limit)
@@ -91,13 +98,18 @@ async def list_conversations(limit: int = Query(default=30, ge=1, le=100)):
 
 
 @router.get("/conversations/latest")
-async def latest_conversation():
+async def latest_conversation(
+    user_id: str = Query(default="default"),
+    authorization: str | None = Header(default=None),
+):
     """获取最近一次有聊天消息的对话，供应用启动时恢复。"""
+    resolved_user_id = resolve_user_id(authorization, user_id)
     db = get_db_session()
     try:
         session_id = (
             db.query(DivSession.id)
             .join(ChatMessage, ChatMessage.session_id == DivSession.id)
+            .filter(DivSession.user_id == resolved_user_id)
             .group_by(DivSession.id)
             .order_by(sa.func.max(ChatMessage.created_at).desc())
             .limit(1)
@@ -105,17 +117,22 @@ async def latest_conversation():
         )
         if not session_id:
             return {"ok": True, "conversation": None}
-        return await get_conversation(session_id)
+        return await get_conversation(session_id, user_id=resolved_user_id, authorization=authorization)
     finally:
         db.close()
 
 
 @router.get("/conversations/{session_id}")
-async def get_conversation(session_id: str):
+async def get_conversation(
+    session_id: str,
+    user_id: str = Query(default="default"),
+    authorization: str | None = Header(default=None),
+):
     """获取单个对话及其消息。"""
+    resolved_user_id = resolve_user_id(authorization, user_id)
     db = get_db_session()
     try:
-        session = db.query(DivSession).filter(DivSession.id == session_id).first()
+        session = db.query(DivSession).filter(DivSession.id == session_id, DivSession.user_id == resolved_user_id).first()
         if not session:
             return {"ok": False, "error": "conversation not found"}
         messages = (
@@ -146,15 +163,22 @@ async def get_conversation(session_id: str):
 
 
 @router.delete("/conversations/{session_id}")
-async def delete_conversation(session_id: str):
+async def delete_conversation(
+    session_id: str,
+    user_id: str = Query(default="default"),
+    authorization: str | None = Header(default=None),
+):
     """删除对话。纯聊天 session 一并删除；占卜 session 仅删除聊天消息，保留占卜记录。"""
+    resolved_user_id = resolve_user_id(authorization, user_id)
     db = get_db_session()
     try:
-        session = db.query(DivSession).filter(DivSession.id == session_id).first()
+        session = db.query(DivSession).filter(DivSession.id == session_id, DivSession.user_id == resolved_user_id).first()
+        if not session:
+            return {"ok": False, "error": "conversation not found"}
         deleted_messages = db.query(ChatMessage).filter(ChatMessage.session_id == session_id).delete()
         deleted_session = 0
         if session and session.method == "chat":
-            deleted_session = db.query(DivSession).filter(DivSession.id == session_id).delete()
+            deleted_session = db.query(DivSession).filter(DivSession.id == session_id, DivSession.user_id == resolved_user_id).delete()
         db.commit()
         return {"ok": True, "deleted_messages": deleted_messages, "deleted_session": deleted_session}
     except Exception as e:
@@ -165,22 +189,24 @@ async def delete_conversation(session_id: str):
 
 
 @router.get("/profile")
-async def get_user_profile(user_id: str = Query(default="default")):
+async def get_user_profile(user_id: str = Query(default="default"), authorization: str | None = Header(default=None)):
     """获取用户画像"""
+    user_id = resolve_user_id(authorization, user_id)
     profile = get_profile(user_id)
     return {"ok": True, "profile": profile or {}}
 
 
 @router.post("/profile")
-async def update_user_profile(req: ProfileRequest):
+async def update_user_profile(req: ProfileRequest, authorization: str | None = Header(default=None)):
     """更新用户画像"""
-    profile = save_profile(req.user_id, req.updates)
+    profile = save_profile(resolve_user_id(authorization, req.user_id), req.updates)
     return {"ok": True, "profile": profile}
 
 
 @router.delete("/profile")
-async def delete_user_profile(user_id: str = Query(default="default")):
+async def delete_user_profile(user_id: str = Query(default="default"), authorization: str | None = Header(default=None)):
     """删除用户画像"""
+    user_id = resolve_user_id(authorization, user_id)
     ok = delete_profile(user_id)
     return {"ok": ok}
 
@@ -204,25 +230,31 @@ class RelatedPersonUpdate(BaseModel):
 
 
 @router.get("/profile/related")
-async def get_related_persons_api(user_id: str = Query(default="default")):
+async def get_related_persons_api(user_id: str = Query(default="default"), authorization: str | None = Header(default=None)):
     """获取所有关联人员"""
+    user_id = resolve_user_id(authorization, user_id)
     persons = get_related_persons(user_id)
     return {"ok": True, "persons": persons}
 
 
 @router.post("/profile/related")
-async def add_related_person_api(req: RelatedPersonRequest):
+async def add_related_person_api(req: RelatedPersonRequest, authorization: str | None = Header(default=None)):
     """添加关联人员"""
     from db.profile_manager import add_related_person
     data = {"name": req.name, "relationship": req.relationship, "notes": req.notes}
     if req.birth:
         data["birth"] = req.birth
-    person = add_related_person(req.user_id, data)
+    person = add_related_person(resolve_user_id(authorization, req.user_id), data)
     return {"ok": True, "person": person}
 
 
 @router.put("/profile/related/{person_id}")
-async def update_related_person_api(person_id: int, req: RelatedPersonUpdate):
+async def update_related_person_api(
+    person_id: int,
+    req: RelatedPersonUpdate,
+    user_id: str = Query(default="default"),
+    authorization: str | None = Header(default=None),
+):
     """更新关联人员"""
     from db.profile_manager import update_related_person
     data = {}
@@ -230,30 +262,35 @@ async def update_related_person_api(person_id: int, req: RelatedPersonUpdate):
     if req.relationship is not None: data["relationship"] = req.relationship
     if req.birth is not None: data["birth"] = req.birth
     if req.notes is not None: data["notes"] = req.notes
-    person = update_related_person(person_id, data)
+    person = update_related_person(person_id, data, user_id=resolve_user_id(authorization, user_id))
     if person:
         return {"ok": True, "person": person}
     return {"ok": False, "error": "not found"}
 
 
 @router.delete("/profile/related/{person_id}")
-async def delete_related_person_api(person_id: int):
+async def delete_related_person_api(
+    person_id: int,
+    user_id: str = Query(default="default"),
+    authorization: str | None = Header(default=None),
+):
     """删除关联人员"""
     from db.profile_manager import delete_related_person
-    ok = delete_related_person(person_id)
+    ok = delete_related_person(person_id, user_id=resolve_user_id(authorization, user_id))
     return {"ok": ok}
 
 
 @router.post("/stream")
-async def chat_stream(req: ChatRequest):
+async def chat_stream(req: ChatRequest, authorization: str | None = Header(default=None)):
     """爻光 SSE 流式对话 —— 图编排后的流式输出"""
+    req.user_id = resolve_user_id(authorization, req.user_id)
     prepared = await prepare_chat(req.model_dump())
     session_id = prepared["session_id"]
     messages = prepared["messages"]
     graph_action = prepared.get("action")
 
     async def generate():
-        llm = get_llm()
+        llm = get_llm(get_user_api_config(prepared.get("user_id")))
         raw_response = ""
         sent_response = ""
         try:
@@ -295,8 +332,9 @@ async def chat_stream(req: ChatRequest):
 
 
 @router.get("/intro")
-async def intro(user_id: str = Query(default="default")):
+async def intro(user_id: str = Query(default="default"), authorization: str | None = Header(default=None)):
     """获取爻光的开场白（非流式）—— 分新客/回头客"""
+    user_id = resolve_user_id(authorization, user_id)
     profile = get_profile(user_id)
     related_persons = get_related_persons(user_id)
     if profile and related_persons:

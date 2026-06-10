@@ -32,6 +32,7 @@ def _ensure_session_columns():
 
     existing = {col["name"] for col in inspector.get_columns("sessions")}
     wanted = {
+        "user_id": "TEXT DEFAULT 'default'",
         "target_start": "TEXT",
         "target_end": "TEXT",
     }

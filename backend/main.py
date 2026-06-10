@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from api import chat, divination, history
+from api import auth, chat, divination, history
 from db.session import init_db
 from core.config import load_config
 
@@ -27,6 +27,7 @@ app.add_middleware(
 app.include_router(divination.router, prefix="/api/divination", tags=["占卜"])
 app.include_router(chat.router, prefix="/api/chat", tags=["对话"])
 app.include_router(history.router, prefix="/api/history", tags=["历史"])
+app.include_router(auth.router, prefix="/api/auth", tags=["账户"])
 
 
 @app.on_event("startup")

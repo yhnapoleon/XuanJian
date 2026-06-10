@@ -13,6 +13,7 @@ class Session(Base):
     __tablename__ = "sessions"
 
     id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[str] = mapped_column(sa.Text, default="default", index=True)
     method: Mapped[str] = mapped_column(sa.Text)           # meihua / liuyao / bazi / lingqian / ziwei
     question: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
     hexagram_json: Mapped[str | None] = mapped_column(sa.Text, nullable=True)  # 卦象 JSON
@@ -52,7 +53,7 @@ class UserProfile(Base):
     __tablename__ = "user_profiles"
 
     id: Mapped[int] = mapped_column(sa.Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(sa.Text, unique=True, default="default")
+    user_id: Mapped[str] = mapped_column(sa.Text, index=True, default="default")
     name: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
     bazi_json: Mapped[str | None] = mapped_column(sa.Text, nullable=True)  # 八字排盘结果
     occupation: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
@@ -80,3 +81,28 @@ class RelatedPerson(Base):
     updated_at: Mapped[datetime] = mapped_column(
         sa.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
     )
+
+
+class UserAccount(Base):
+    """本地账户"""
+    __tablename__ = "user_accounts"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    username: Mapped[str] = mapped_column(sa.Text, unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(sa.Text)
+    api_base_url: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    api_key: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    api_model: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
+
+
+class AuthSession(Base):
+    """本地登录态"""
+    __tablename__ = "auth_sessions"
+
+    token: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[str] = mapped_column(sa.Text, sa.ForeignKey("user_accounts.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime, default=datetime.utcnow)

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useChatStore } from '../../stores/chatStore';
 import CastResultCard from './CastResultCard';
-import { API_BASE } from '../../services/api';
+import { API_BASE, authHeaders, getCurrentUserId } from '../../services/api';
 
 export default function CastSidebar() {
   const { castHistory, sidebarOpen, setSidebarOpen, removeCastHistory } = useChatStore();
@@ -13,7 +13,10 @@ export default function CastSidebar() {
     e.stopPropagation();
     if (cast.dbId) {
       try {
-        await fetch(`${API_BASE}/history/sessions/${cast.dbId}`, { method: 'DELETE' });
+        await fetch(`${API_BASE}/history/sessions/${cast.dbId}?user_id=${encodeURIComponent(getCurrentUserId())}`, {
+          method: 'DELETE',
+          headers: authHeaders(),
+        });
       } catch {}
     }
     removeCastHistory(cast.id);
